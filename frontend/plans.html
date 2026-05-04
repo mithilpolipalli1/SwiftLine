@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Plans - SwiftLine</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1>Recharge Plans</h1>
+    </div>
+
+    <div class="content">
+      <div class="filter-tabs" id="filters">
+        <button class="filter-tab active" data-filter="all">All Plans</button>
+        <button class="filter-tab" data-filter="28">28 Days</button>
+        <button class="filter-tab" data-filter="56">56 Days</button>
+        <button class="filter-tab" data-filter="365">Annual</button>
+      </div>
+
+      <div id="plans-container"></div>
+    </div>
+
+    <div class="bottom-nav">
+      <a href="/dashboard" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Home
+      </a>
+      <a href="/plans" class="nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+        Plans
+      </a>
+      <a href="/profile" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Profile
+      </a>
+    </div>
+
+    <div class="modal-overlay" id="confirm-modal">
+      <div class="modal">
+        <h3>Confirm Recharge</h3>
+        <div id="modal-content" class="mb-16" style="margin-bottom: 24px;"></div>
+        <div class="flex gap-8">
+          <button class="btn btn-outline" id="btn-cancel">Cancel</button>
+          <button class="btn btn-primary" id="btn-confirm">
+            <span id="btn-confirm-text">Confirm Recharge</span>
+            <div class="spinner hidden" id="btn-confirm-spinner"></div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    if (!getToken()) redirectTo('/');
+
+    let allPlans = [];
+    let selectedPlan = null;
+
+    async function loadPlans() {
+      allPlans = await apiGet('/plans');
+      if (allPlans) renderPlans(allPlans);
+    }
+
+    function renderPlans(plans) {
+      const container = document.getElementById('plans-container');
+      container.innerHTML = plans.map(p => `
+        <div class="plan-card ${p.is_popular ? 'popular' : ''}">
+          <div class="flex justify-between items-center mb-16" style="margin-bottom: 8px;">
+            <div class="font-bold">${p.name}</div>
+            ${p.is_popular ? '<div class="popular-tag">POPULAR</div>' : ''}
+          </div>
+          <div class="price">₹${p.price}</div>
+          <div class="text-grey font-bold mt-8 mb-16" style="margin-bottom: 12px;">${p.data_label} · ${p.validity_days} Days</div>
+          <ul class="benefits">
+            ${p.benefits.slice(0, 3).map(b => `<li>${b}</li>`).join('')}
+            ${p.benefits.length > 3 ? `<li style="color:#e40000;font-weight:bold;">+ ${p.benefits.length - 3} more benefits</li>` : ''}
+          </ul>
+          <button class="btn btn-primary mt-16" onclick="openModal(${p.id})">Recharge ₹${p.price}</button>
+        </div>
+      `).join('');
+    }
+
+    document.querySelectorAll('.filter-tab').forEach(tab => {
+      tab.addEventListener('click', (e) => {
+        document.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+        e.target.classList.add('active');
+        const filter = e.target.dataset.filter;
+        if (filter === 'all') renderPlans(allPlans);
+        else renderPlans(allPlans.filter(p => p.validity_days === parseInt(filter)));
+      });
+    });
+
+    const modal = document.getElementById('confirm-modal');
+    
+    function openModal(planId) {
+      selectedPlan = allPlans.find(p => p.id === planId);
+      document.getElementById('modal-content').innerHTML = `
+        <div style="font-size: 24px; font-weight: 800; color: #e40000; margin-bottom: 8px;">₹${selectedPlan.price}</div>
+        <div class="font-bold mb-16">${selectedPlan.name}</div>
+        <div class="text-grey mb-16">Validity: ${selectedPlan.validity_days} Days</div>
+        <ul style="list-style:none; margin-top: 12px;">
+          ${selectedPlan.benefits.map(b => `<li style="font-size:13px; padding:3px 0; color:#555;"><span style="color:#00a651; margin-right:8px; font-weight:bold;">✓</span>${b}</li>`).join('')}
+        </ul>
+      `;
+      modal.classList.add('open');
+    }
+
+    document.getElementById('btn-cancel').addEventListener('click', () => {
+      modal.classList.remove('open');
+      selectedPlan = null;
+    });
+
+    document.getElementById('btn-confirm').addEventListener('click', async () => {
+      if (!selectedPlan) return;
+      const btnText = document.getElementById('btn-confirm-text');
+      const spinner = document.getElementById('btn-confirm-spinner');
+      
+      btnText.classList.add('hidden');
+      spinner.classList.remove('hidden');
+      
+      const res = await apiPost('/plans/recharge', { plan_id: selectedPlan.id });
+      
+      btnText.classList.remove('hidden');
+      spinner.classList.add('hidden');
+
+      if (res && res.ok) {
+        modal.classList.remove('open');
+        showToast('Recharged successfully!', 'success');
+        setTimeout(() => redirectTo('/dashboard'), 1500);
+      } else {
+        alert(res?.data?.detail || 'Recharge failed');
+      }
+    });
+
+    loadPlans();
+  </script>
+</body>
+</html>

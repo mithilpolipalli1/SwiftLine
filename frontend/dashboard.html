@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - SwiftLine</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <div class="header">
+      <h1 id="greeting">Hi, User!</h1>
+      <button id="btn-logout" style="background:none;border:none;color:white;font-weight:600;font-size:14px;cursor:pointer;">Logout</button>
+    </div>
+
+    <div class="content" id="dashboard-content" style="display: none;">
+      <div id="expiry-banner" class="alert alert-warning hidden flex items-center justify-between">
+        <span>⚠️ Your plan expires in <span id="days-left"></span> days. Recharge now!</span>
+        <a href="/plans" style="color:#e65100;font-weight:700;text-decoration:none;">Recharge</a>
+      </div>
+
+      <div id="plan-card-container"></div>
+      <div id="benefits-card-container"></div>
+
+      <div class="flex gap-8 mt-16">
+        <button class="btn btn-primary" onclick="redirectTo('/plans')">Recharge</button>
+        <button class="btn btn-outline" onclick="redirectTo('/profile')">View Profile</button>
+      </div>
+    </div>
+
+    <div class="bottom-nav">
+      <a href="/dashboard" class="nav-item active">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        Home
+      </a>
+      <a href="/plans" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2"/><line x1="2" x2="22" y1="10" y2="10"/></svg>
+        Plans
+      </a>
+      <a href="/profile" class="nav-item">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Profile
+      </a>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    if (!getToken()) redirectTo('/');
+
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      await apiPost('/auth/logout', {});
+      clearToken();
+      redirectTo('/');
+    });
+
+    async function loadDashboard() {
+      const [userRes, subRes] = await Promise.all([
+        apiGet('/auth/me'),
+        apiGet('/user/subscription')
+      ]);
+
+      if (!userRes || !subRes) return;
+
+      document.getElementById('greeting').textContent = `Hi, ${userRes.name}!`;
+      document.getElementById('dashboard-content').style.display = 'block';
+
+      if (!subRes.has_plan) {
+        document.getElementById('plan-card-container').innerHTML = `
+          <div class="card text-center" style="padding: 40px 16px;">
+            <div style="font-size: 48px; margin-bottom: 16px;">📱</div>
+            <h3 style="margin-bottom: 8px;">No active plan</h3>
+            <p class="text-grey text-sm mb-16" style="margin-bottom: 24px;">Recharge now to stay connected.</p>
+            <button class="btn btn-primary" onclick="redirectTo('/plans')">Browse Plans</button>
+          </div>
+        `;
+        return;
+      }
+
+      const { subscription, plan } = subRes;
+
+      if (subscription.is_expiring_soon && !subscription.is_expired) {
+        const banner = document.getElementById('expiry-banner');
+        document.getElementById('days-left').textContent = subscription.days_remaining;
+        banner.classList.remove('hidden');
+      }
+
+      document.getElementById('plan-card-container').innerHTML = `
+        <div class="card">
+          <h2 style="font-size: 20px; font-weight: 800; margin-bottom: 4px;">${plan.name}</h2>
+          <div style="font-size: 24px; font-weight: 800; color: #e40000; margin-bottom: 8px;">${plan.data_label}</div>
+          <div class="text-grey text-sm mb-16" style="margin-bottom: 16px;">Valid till ${subscription.end_date}</div>
+          
+          <div class="flex justify-between items-center text-sm font-bold mb-16" style="margin-bottom: 8px;">
+            <span>${subscription.days_used} days used</span>
+            <span style="color:#e40000;">${subscription.days_remaining} days remaining</span>
+          </div>
+          <div class="progress-bar mb-16" style="margin-bottom: 16px;">
+            <div class="progress-fill" style="width: ${subscription.progress_pct}%"></div>
+          </div>
+
+          <div class="flex" style="background:#f9f9f9; padding: 12px; border-radius: 8px; text-align:center;">
+            <div style="flex:1; border-right: 1px solid #ddd;">
+              <div class="text-grey text-sm">Data</div>
+              <div class="font-bold text-sm mt-8">${plan.data_label}</div>
+            </div>
+            <div style="flex:1; border-right: 1px solid #ddd;">
+              <div class="text-grey text-sm">Calls</div>
+              <div class="font-bold text-sm mt-8">${plan.voice_calls}</div>
+            </div>
+            <div style="flex:1;">
+              <div class="text-grey text-sm">SMS</div>
+              <div class="font-bold text-sm mt-8">${plan.sms_count}/day</div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      if (plan.benefits && plan.benefits.length) {
+        document.getElementById('benefits-card-container').innerHTML = `
+          <div class="card">
+            <h3 style="font-size: 16px; margin-bottom: 12px;">Plan Benefits</h3>
+            <ul style="list-style:none;">
+              ${plan.benefits.map(b => `<li style="font-size:14px; padding:6px 0; color:#444;"><span style="color:#00a651; margin-right:8px; font-weight:bold;">✓</span>${b}</li>`).join('')}
+            </ul>
+          </div>
+        `;
+      }
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>

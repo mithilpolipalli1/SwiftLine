@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - SwiftLine</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div class="app">
+    <div class="header" style="flex-direction: column; align-items: flex-start; padding: 60px 24px 100px 24px;">
+      <div class="logo">SwiftLine</div>
+      <div style="margin-top: 4px; font-size: 14px; opacity: 0.9;">Stay Connected, Always</div>
+    </div>
+    <div class="content" style="margin-top: -40px; border-radius: 30px 30px 0 0; background: white; padding: 40px 24px 24px; min-height: calc(100vh - 120px); box-shadow: 0 -8px 24px rgba(0,0,0,0.1); position: relative; z-index: 10;">
+      <h2 style="font-size: 24px; font-weight: 800; margin-bottom: 8px;">Login to SwiftLine</h2>
+      <p class="text-grey text-sm mb-16" style="margin-bottom: 24px;">Enter your 10-digit mobile number</p>
+
+      <div class="alert alert-error hidden" id="error-msg"></div>
+
+      <div class="input-group" id="phone-group">
+        <input type="tel" id="phone" maxlength="10" placeholder="Enter mobile number">
+      </div>
+
+      <button class="btn btn-primary" id="btn-get-otp">Get OTP</button>
+
+      <div class="otp-dev-box" id="dev-otp-box">
+        <div class="otp-number" id="dev-otp-val"></div>
+        <p>Development mode — OTP shown on screen</p>
+      </div>
+
+      <div class="input-group hidden" id="otp-group">
+        <input type="number" id="otp" maxlength="6" placeholder="Enter 6-digit OTP">
+      </div>
+
+      <button class="btn btn-primary hidden" id="btn-login">Login</button>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+  <script>
+    if (getToken()) redirectTo('/dashboard');
+
+    const phoneInput = document.getElementById('phone');
+    const otpInput = document.getElementById('otp');
+    const btnGetOtp = document.getElementById('btn-get-otp');
+    const btnLogin = document.getElementById('btn-login');
+    const devOtpBox = document.getElementById('dev-otp-box');
+    const devOtpVal = document.getElementById('dev-otp-val');
+    const otpGroup = document.getElementById('otp-group');
+    const errorMsg = document.getElementById('error-msg');
+
+    function showError(msg) {
+      errorMsg.textContent = msg;
+      errorMsg.classList.remove('hidden');
+    }
+
+    btnGetOtp.addEventListener('click', async () => {
+      errorMsg.classList.add('hidden');
+      const phone = phoneInput.value;
+      if (phone.length !== 10) return showError('Please enter a valid 10-digit number');
+      
+      const res = await apiPost('/auth/send-otp', { phone_number: phone });
+      if (res && res.ok) {
+        btnGetOtp.classList.add('hidden');
+        phoneInput.disabled = true;
+        devOtpVal.textContent = res.data.dev_otp;
+        devOtpBox.style.display = 'block';
+        otpGroup.classList.remove('hidden');
+        btnLogin.classList.remove('hidden');
+      } else {
+        showError(res?.data?.detail || 'Failed to send OTP');
+      }
+    });
+
+    btnLogin.addEventListener('click', async () => {
+      errorMsg.classList.add('hidden');
+      const phone = phoneInput.value;
+      const otp = otpInput.value;
+      if (otp.length !== 6) return showError('Please enter a valid 6-digit OTP');
+
+      const res = await apiPost('/auth/verify-otp', { phone_number: phone, otp_code: otp });
+      if (res && res.ok) {
+        setToken(res.data.session_token);
+        redirectTo('/dashboard');
+      } else {
+        showError(res?.data?.detail || 'Invalid OTP');
+      }
+    });
+  </script>
+</body>
+</html>
